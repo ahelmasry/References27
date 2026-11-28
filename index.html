@@ -56,6 +56,9 @@ header{position:sticky;top:0;z-index:100;background:rgba(255,255,255,.92);backdr
 .btn{display:inline-flex;align-items:center;gap:7px;padding:9px 15px;border-radius:999px;font-size:.86rem;font-weight:700;transition:.18s;border:1px solid transparent;white-space:nowrap}
 .btn-ghost{background:#fff;border-color:var(--line);color:var(--ink2)}
 .btn-ghost:hover{border-color:var(--gold);color:var(--primary)}
+/* رمز الترس: نقطة وصول مخفية للوحة الإدارة */
+.gear-btn{padding:5px 9px;font-size:1rem;line-height:1;opacity:.55;transition:opacity .2s,transform .4s;border-color:transparent;background:transparent}
+.gear-btn:hover{opacity:1;transform:rotate(90deg);border-color:var(--line)}
 .btn-primary{background:var(--primary);color:#fff}
 .btn-primary:hover{background:var(--primary-2);transform:translateY(-1px)}
 .btn-gold{background:linear-gradient(135deg,var(--gold),var(--gold-2));color:#fff}
@@ -476,8 +479,10 @@ function render(){
 // ===== الهيدر =====
 function updateHeader(){
   const hdr = document.getElementById("hdr-actions");
+  // رمز الترس: نقطة وصول مخفية للوحة تحكم المدير (يظهر للزائر والطالب، لا للمدير نفسه)
+  const gearBtn = `<button class="btn btn-ghost btn-sm gear-btn" title="وصول الإدارة" onclick="openAdminAccess()" aria-label="وصول الإدارة">⚙️</button>`;
   if(!session){
-    hdr.innerHTML = '<button class="btn btn-ghost btn-sm" onclick="go(\'auth\')"><span>تسجيل الدخول</span></button>';
+    hdr.innerHTML = `${gearBtn}<button class="btn btn-ghost btn-sm" onclick="go('auth')"><span>تسجيل الدخول</span></button>`;
     return;
   }
   if(session.role === "admin"){
@@ -492,7 +497,61 @@ function updateHeader(){
       <button class="btn btn-ghost btn-sm menu-toggle" onclick="toggleSidebar()">☰</button>
       <div class="user-chip"><div class="av">${initials}</div><span>${st?.name || session.username}</span></div>
       <button class="btn btn-ghost btn-sm" onclick="go('profile')"><span>ملفي</span></button>
+      ${gearBtn}
       <button class="btn btn-danger btn-sm" onclick="doLogout()"><span>خروج</span></button>`;
+  }
+}
+
+// ===== نافذة وصول الإدارة (رمز الترس) =====
+function openAdminAccess(){
+  // إذا كان المدير مسجلاً بالفعل، انتقل مباشرة للوحة التحكم
+  if(session && session.role === "admin"){ go("admin"); return; }
+  const modal = `
+  <div id="admin-gate" style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1200;display:grid;place-items:center;padding:16px" onclick="if(event.target.id==='admin-gate')closeAdminAccess()">
+    <div class="card" style="max-width:380px;width:100%;text-align:center">
+      <div style="font-size:2.2rem;margin-bottom:6px">⚙️</div>
+      <h2 style="margin:0 0 4px">وصول الإدارة</h2>
+      <div class="sub" style="margin:0 0 16px">هذا القسم مخصص لمدير المنصة فقط</div>
+      <div id="gate-error" class="auth-error"></div>
+      <form onsubmit="submitAdminAccess();return false">
+        <div class="field">
+          <label>اسم المستخدم</label>
+          <input type="text" id="gate-user" autocomplete="off" autofocus>
+        </div>
+        <div class="field">
+          <label>كلمة المرور</label>
+          <input type="password" id="gate-pass" autocomplete="off">
+        </div>
+        <button class="btn btn-primary btn-block" type="submit">دخول لوحة التحكم</button>
+        <button class="btn btn-ghost btn-block" type="button" style="margin-top:8px" onclick="closeAdminAccess()">إلغاء</button>
+      </form>
+    </div>
+  </div>`;
+  document.body.insertAdjacentHTML("beforeend", modal);
+  // التركيز على حقل اسم المستخدم
+  setTimeout(()=>document.getElementById("gate-user")?.focus(),50);
+}
+
+function closeAdminAccess(){
+  const el = document.getElementById("admin-gate");
+  if(el) el.remove();
+}
+
+function submitAdminAccess(){
+  const u = document.getElementById("gate-user").value.trim();
+  const p = document.getElementById("gate-pass").value;
+  const err = document.getElementById("gate-error");
+  if(!u || !p){ err.textContent = "يرجى إدخال اسم المستخدم وكلمة المرور."; err.classList.add("show"); return; }
+  if(u === ADMIN_USER.username && p === ADMIN_USER.password){
+    closeAdminAccess();
+    session = { username: ADMIN_USER.username, role: "admin", name: ADMIN_USER.name };
+    setSession(session);
+    logActivity("admin","admin","دخول الإدارة عبر الترس","دخل إلى لوحة التحكم");
+    currentView = "admin";
+    render();
+  } else {
+    err.textContent = "بيانات الإدارة غير صحيحة.";
+    err.classList.add("show");
   }
 }
 
