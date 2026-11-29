@@ -174,10 +174,19 @@ main{min-width:0}
 .q-opt .tx{flex:1;font-size:.92rem;color:var(--ink2)}
 .q-opt.selected{border-color:var(--primary);background:#eef5f1}
 .q-opt.selected .dot{border-color:var(--primary);background:var(--primary)}
-.q-opt.correct{border-color:var(--ok);background:#eaf6ee}
+/* الإجابة الصحيحة — أخضر واضح */
+.q-opt.correct{border-color:var(--ok);background:#e3f3e9;box-shadow:0 0 0 1px var(--ok) inset;position:relative}
 .q-opt.correct .dot{border-color:var(--ok);background:var(--ok)}
-.q-opt.wrong{border-color:var(--bad);background:#fdecea}
+.q-opt.correct .tx{color:var(--ok);font-weight:700}
+.q-opt.correct::after{content:"✓ الإجابة الصحيحة";position:absolute;left:12px;top:50%;transform:translateY(-50%);background:var(--ok);color:#fff;font-size:.7rem;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap}
+/* إجابة الطالب الخاطئة — أحمر واضح */
+.q-opt.wrong{border-color:var(--bad);background:#fde6e3;box-shadow:0 0 0 1px var(--bad) inset;position:relative}
 .q-opt.wrong .dot{border-color:var(--bad);background:var(--bad)}
+.q-opt.wrong .tx{color:var(--bad);font-weight:700;text-decoration:line-through;text-decoration-color:rgba(192,57,43,.5)}
+.q-opt.wrong::after{content:"✗ إجابتك الخاطئة";position:absolute;left:12px;top:50%;transform:translateY(-50%);background:var(--bad);color:#fff;font-size:.7rem;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap}
+/* تعطيل التفاعل بعد الإجابة */
+.quiz-box.answered .q-opt{cursor:default}
+.quiz-box.answered .q-opt:not(.correct):not(.wrong){opacity:.55}
 .q-explain{margin-top:12px;padding:11px 14px;background:var(--bg);border-radius:var(--radius-sm);font-size:.86rem;color:var(--ink2);display:none;border-right:4px solid var(--gold)}
 .q-explain.show{display:block}
 .quiz-result{background:linear-gradient(135deg,var(--primary),var(--navy));color:#fff;padding:24px;border-radius:var(--radius);text-align:center;margin-top:16px}
@@ -376,6 +385,53 @@ if(!visitorProgress){
 function saveProgress(){
   visitorProgress.lastVisit = Date.now();
   localStorage.setItem(PROGRESS_KEY, JSON.stringify(visitorProgress));
+}
+
+// ===== دوال مساعدة لتوحيد بنية البيانات عبر الوحدات =====
+// يُرجع مصفوفة فقرات نصية من content (قد يكون سلسلة أو قائمة)
+function lessonParagraphs(content){
+  if(Array.isArray(content)) return content.map(x=>String(x)).filter(x=>x.trim());
+  if(typeof content === "string") return content.split(/\n\n+/).map(p=>p.trim()).filter(p=>p);
+  return [];
+}
+// يُرجع {title, body} من تمرين تطبيقي (قد يكون سلسلة أو قاموس)
+function exerciseParts(e, idx){
+  if(typeof e === "string"){
+    // السلاسل قد تبدأ بـ "تدريب تطبيقي N: " أو "عنوان: متن"
+    let title = "التمرين " + (idx+1);
+    let body = e;
+    const m = e.match(/^(.{5,120}?)[:：]\s*([\s\S]+)$/);
+    if(m){ title = m[1].trim(); body = m[2].trim(); }
+    return {title, body};
+  }
+  if(e && typeof e === "object"){
+    const title = e.title || e.name || ("التمرين " + (idx+1));
+    const parts = ["scenario","description","task","instructions","context","requirement","steps","details"]
+      .map(k=>e[k]).filter(x=>x).map(x=>String(x));
+    return {title, body: parts.join("\n\n")};
+  }
+  return {title: "التمرين " + (idx+1), body: String(e||"")};
+}
+// يُرجع فهرس الإجابة الصحيحة (0-3) من q.answer (int | نص الخيار | حرف A/B/C/D أو أ/ب/ج/د)
+function resolveAnswerIdx(q){
+  const ans = q.answer;
+  const opts = q.options || [];
+  if(typeof ans === "number" && ans>=0 && ans<opts.length) return ans;
+  if(typeof ans === "string"){
+    const a = ans.trim();
+    // حرف واحد A/B/C/D
+    if(a.length===1){
+      const up = a.toUpperCase();
+      if("ABCD".includes(up)) return "ABCD".indexOf(up);
+      const low = a;
+      if("أبجد".includes(low)) return "أبجد".indexOf(low);
+    }
+    // تطابق تام مع أحد الخيارات
+    for(let i=0;i<opts.length;i++){ if(opts[i].trim()===a) return i; }
+    // تطابق جزئي
+    for(let i=0;i<opts.length;i++){ if(a.includes(opts[i])||opts[i].includes(a)) return i; }
+  }
+  return 0;
 }
 
 // ===== تقدّم الزائر (بديل نظام الجلسة/الطلاب) =====
@@ -603,7 +659,7 @@ function renderTab(tab){
           <span class="chev">▼</span>
         </summary>
         <div class="lbody">
-          ${l.content.split(/\n\n+/).map(p=>`<p>${p}</p>`).join("")}
+          ${lessonParagraphs(l.content).map(p=>`<p>${p}</p>`).join("")}
           <div class="kp"><h5>📌 النقاط المحورية</h5><ul>${l.key_points.map(k=>`<li>${k}</li>`).join("")}</ul></div>
           ${l.examples&&l.examples.length?`<div class="ex"><h5>💡 أمثلة تطبيقية</h5><ul>${l.examples.map(e=>`<li>${e}</li>`).join("")}</ul></div>`:""}
           <div style="margin-top:12px;display:flex;gap:8px">
@@ -648,7 +704,10 @@ function renderTab(tab){
     initFlash(u.flashcards, currentUnit);
   }
   else if(tab==="exer"){
-    c.innerHTML = u.applied_exercises.map((e,i)=>`<div class="exer"><span class="tag">تمرين ${i+1}</span><h4>🛠️ ${extractTitle(e)}</h4><p>${e}</p></div>`).join("");
+    c.innerHTML = u.applied_exercises.map((e,i)=>{
+      const ex = exerciseParts(e, i);
+      return `<div class="exer"><span class="tag">تمرين ${i+1}</span><h4>🛠️ ${ex.title}</h4>${ex.body.split(/\n\n+/).map(p=>`<p>${p}</p>`).join("")}</div>`;
+    }).join("");
   }
   else if(tab==="gloss"){
     c.innerHTML = `<input type="search" class="gloss-search" placeholder="🔍 ابحث في المصطلحات..." id="gloss-search">
@@ -757,19 +816,36 @@ function bindTabEvents(){
       u.quiz.forEach((q,qi)=>{
         const box = document.querySelectorAll(".quiz-box")[qi];
         const selected = box.querySelector(".q-opt.selected");
-        const correctIdx = q.answer;
+        const correctIdx = resolveAnswerIdx(q);  // توحيد فهرس الإجابة (int | نص | حرف)
+        const selectedIdx = selected ? +selected.dataset.oi : -1;
         box.querySelectorAll(".q-opt").forEach((o,oi)=>{
-          if(oi===correctIdx){o.classList.add("correct");o.querySelector(".dot").textContent="✓"}
-          else if(o.classList.contains("selected")){o.classList.add("wrong");o.querySelector(".dot").textContent="✗"}
+          const dot = o.querySelector(".dot");
+          // الإجابة الصحيحة دائمًا خضراء (مهما اختار الطالب أم لا)
+          if(oi===correctIdx){
+            o.classList.add("correct");
+            o.classList.remove("wrong","selected");
+            dot.textContent="✓";
+          }
+          // إجابة الطالب الخاطئة (اختارها وهي ليست الصحيحة) حمراء
+          else if(oi===selectedIdx){
+            o.classList.add("wrong");
+            o.classList.remove("selected");
+            dot.textContent="✗";
+          }
+          // ما عدا ذلك يُترك محايدًا
+          else{
+            dot.textContent = String.fromCharCode(1571+oi);
+          }
         });
         box.classList.add("answered");
         box.querySelector("[data-explain]").classList.add("show");
-        if(selected && +selected.dataset.oi===correctIdx) correct++;
+        if(selectedIdx===correctIdx) correct++;
       });
       const pct = Math.round(correct/u.quiz.length*100);
       document.getElementById("quiz-result").innerHTML = `<div class="quiz-result">
         <div class="score">${correct} / ${u.quiz.length}</div>
-        <div class="lbl">النسبة: ${pct}% — ${pct>=80?"ممتاز! إتقان عالٍ 👏":pct>=60?"جيد، واصل المراجعة 👍":pct>=40?"مقبول، يحتاج مزيدًا من المراجعة 📚":"يجب إعادة قراءة الدروس بعناية 🔄"}</div></div>`;
+        <div class="lbl">النسبة: ${pct}% — ${pct>=80?"ممتاز! إتقان عالٍ 👏":pct>=60?"جيد، واصل المراجعة 👍":pct>=40?"مقبول، يحتاج مزيدًا من المراجعة 📚":"يجب إعادة قراءة الدروس بعناية 🔄"}</div>
+        <div style="margin-top:10px;font-size:.82rem;opacity:.85">🟢 الإجابة الصحيحة &nbsp;·&nbsp; 🔴 إجابتك الخاطئة &nbsp;·&nbsp; راجع التبرير تحت كل سؤال</div></div>`;
       const p = ensureUnit(currentUnit);
       if(p){
         p.quizAttempts = p.quizAttempts || [];
@@ -780,6 +856,8 @@ function bindTabEvents(){
       studentLog("إنهاء اختبار", "الوحدة " + currentUnit + " - النتيجة " + pct + "%");
       updateSidebar();
       submit.style.display="none";
+      // التمرير إلى النتيجة
+      document.getElementById("quiz-result").scrollIntoView({behavior:"smooth",block:"center"});
     });
     document.getElementById("quiz-reset").addEventListener("click",()=>{renderTab("quiz")});
   }
