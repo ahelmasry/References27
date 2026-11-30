@@ -278,6 +278,7 @@ footer a:hover{color:#fff}
 footer .contact{font-size:.86rem;line-height:1.9}
 footer .contact b{color:#d9b061}
 footer .copy{margin-top:20px;padding-top:16px;border-top:1px solid rgba(255,255,255,.12);text-align:center;font-size:.8rem;opacity:.7}
+footer .ai-note{margin-top:10px;text-align:center;font-size:.74rem;opacity:.55;font-style:italic;direction:rtl}
 
 .menu-toggle{display:none}
 .hidden{display:none!important}
@@ -310,6 +311,32 @@ footer .copy{margin-top:20px;padding-top:16px;border-top:1px solid rgba(255,255,
   .lesson .lbody{padding:6px 14px 18px}
   .field-row{grid-template-columns:1fr}
   .auth-card{padding:24px}
+}
+
+/* ===== حماية المحتوى: منع التحديد والنسخ ===== */
+*,*::before,*::after{
+  -webkit-user-select:none;
+  -moz-user-select:none;
+  -ms-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent;
+}
+input,textarea,select{ -webkit-user-select:text; -moz-user-select:text; -ms-user-select:text; user-select:text; }
+img{ -webkit-user-drag:none; -khtml-user-drag:none; -moz-user-drag:none; -o-user-drag:none; user-drag:none; pointer-events:auto; }
+/* منع الطباعة: إخفاء كامل المحتوى عند محاولة الطباعة */
+@media print{
+  body{ display:none !important; }
+  html::before{
+    content:"⛔ المحتوى محميّ غير قابل للطباعة — © منصة المراجع المتخصصة";
+    display:block;
+    font-family:"Tajawal",sans-serif;
+    font-size:14pt;
+    color:#c0392b;
+    text-align:center;
+    padding:40px;
+    direction:rtl;
+  }
 }
 </style>
 </head>
@@ -362,6 +389,7 @@ footer .copy{margin-top:20px;padding-top:16px;border-top:1px solid rgba(255,255,
     </div>
   </div>
   <div class="copy">© 2026/2027 - منصة المراجع المتخصصة والخدمة المرجعية - قسم علم المعلومات - كلية الآداب - جامعة العاصمة. جميع الحقوق محفوظة.</div>
+  <div class="ai-note">تم الاستعانة ببعض تقنيات الذكاء الاصطناعي في أعمال برمجة المنصة وتنسيقاتها الشكلية فقط.</div>
 </footer>
 
 <script>
@@ -973,6 +1001,59 @@ function toggleSidebar(){
 // ===== تشغيل =====
 document.addEventListener("DOMContentLoaded",()=>{ render(); });
 window.go = go; window.toggleSidebar = toggleSidebar; window.renderTab = renderTab;
+
+// ===== حماية المحتوى =====
+(function(){
+  "use strict";
+  // 1) منع النقر بالزر الأيمن (قائمة السياق)
+  document.addEventListener("contextmenu", function(e){ e.preventDefault(); return false; }, false);
+
+  // 2) منع التحديد والنسخ والقص واللصق
+  ["selectstart","copy","cut","paste","dragstart","drag","drop"].forEach(function(ev){
+    document.addEventListener(ev, function(e){
+      // اسمح داخل حقول الإدخال فقط
+      var t = e.target;
+      var tag = t && t.tagName ? t.tagName.toUpperCase() : "";
+      if(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT"){ return; }
+      e.preventDefault(); return false;
+    }, false);
+  });
+
+  // 3) منع اختصارات لوحة المفاتيح المتعلقة بالنسخ/الحفظ/الطباعة/أدوات المطور
+  document.addEventListener("keydown", function(e){
+    var k = (e.key || "").toUpperCase();
+    var ctrl = e.ctrlKey || e.metaKey;
+    // Ctrl/Cmd + C / X / S / P / U / A
+    if(ctrl && ["C","X","S","P","U","A"].indexOf(k) !== -1){
+      var t = e.target;
+      var tag = t && t.tagName ? t.tagName.toUpperCase() : "";
+      // اسمح بالنسخ داخل حقول الإدخال القابلة للتحرير
+      if((k==="C"||k==="X"||k==="A") && (tag==="INPUT"||tag==="TEXTAREA")){ return; }
+      e.preventDefault(); return false;
+    }
+    // Ctrl/Cmd + Shift + I / J / C (أدوات المطور)
+    if(ctrl && e.shiftKey && ["I","J","C"].indexOf(k) !== -1){ e.preventDefault(); return false; }
+    // F12 (أدوات المطور)
+    if(k === "F12"){ e.preventDefault(); return false; }
+  }, false);
+
+  // 4) منع الطباعة عبر Ctrl+P / window.print
+  document.addEventListener("beforeprint", function(e){
+    document.body.style.display = "none";
+  }, false);
+  // إعادة العرض بعد إلغاء الطباعة (في بعض المتصفحات)
+  document.addEventListener("afterprint", function(e){
+    document.body.style.display = "";
+  }, false);
+  // تعطيل window.print
+  try{ window.print = function(){ return false; }; }catch(_){}
+
+  // 5) كشف أدوات المطور (إغلاق الصفحة عند فتحها) — اختياري وحذر
+  // (تم تعطيله لتجنب إزعاج المستخدم العادي)
+
+  // 6) تنبيه لمرة واحدة عند محاولة النسخ عبر اختصار تم منعه (بدون نافذة مزعجة)
+  // (نتجنب alert المتكرر — المنع صامت)
+})();
 </script>
 
 </body>
